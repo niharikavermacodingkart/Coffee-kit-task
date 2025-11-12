@@ -1,0 +1,68 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
+// enough when changing adapters.
+// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id            String    @id
+  shop          String
+  state         String
+  isOnline      Boolean   @default(false)
+  scope         String?
+  expires       DateTime?
+  accessToken   String
+  userId        BigInt?
+  firstName     String?
+  lastName      String?
+  email         String?
+  accountOwner  Boolean   @default(false)
+  locale        String?
+  collaborator  Boolean?  @default(false)
+  emailVerified Boolean?  @default(false)
+}
+model webhookEvent {
+  id          Int       @id @default(autoincrement())
+  topic       String    @db.VarChar(100)
+  payload     Json
+  status      webhookStatus @default(pending)
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+}
+
+enum webhookStatus {
+  pending
+  processing
+  processed
+  failed
+}
+
+model kitOrder {
+  id              Int       @id @default(autoincrement())
+  order_id        String    @db.VarChar(100)
+  added_variant_id String   @db.VarChar(100)
+  customer_email  String    @db.VarChar(255)
+  quantity        Int
+  ordered_at      DateTime
+  processed_at    DateTime  @default(now())
+  notes           String?   @db.Text
+    // ADD THESE MISSING FIELDS:
+kit_name        String?   @db.VarChar(255)
+  base_product    String?   @db.VarChar(255)
+  total_quantity  Int?
+  components_data Json?
+
+
+  @@index([order_id])
+  @@index([added_variant_id])
+  @@index([customer_email])
+}

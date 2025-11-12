@@ -1,0 +1,60 @@
+For getting CalculatedOrder:
+
+mutation beginEdit{
+ orderEditBegin(id: "gid://shopify/Order/6108412838076"){
+    calculatedOrder{
+      id
+    }
+  }
+}
+
+===================================================================================
+
+Add product to existing order
+
+mutation addVariantToOrder{
+  orderEditAddVariant(id: "gid://shopify/CalculatedOrder/51401687228", variantId: "gid://shopify/ProductVariant/45384052474044", quantity: 2){
+    calculatedOrder {
+      id
+      addedLineItems(first:5) {
+        edges {
+          node {
+            id
+            quantity
+          }
+        }
+      }
+    }
+    userErrors {
+      field
+      message
+    }
+  }
+}
+
+===================================================================================================
+get order Detail 
+mutation {
+  orderEditBegin(id: "gid://shopify/Order/6108412838076") {
+    calculatedOrder {
+      id
+      lineItems(first: 10) {
+        edges {
+          node {
+            id
+            title
+            quantity
+            variant {
+              id
+              title
+            }
+          }
+        }
+      }
+    }
+    userErrors {
+      field
+      message
+    }
+  }
+}
