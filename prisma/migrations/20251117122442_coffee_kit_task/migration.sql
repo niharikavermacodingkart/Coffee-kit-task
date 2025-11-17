@@ -25,6 +25,7 @@ CREATE TABLE `webhookEvent` (
     `topic` VARCHAR(100) NOT NULL,
     `payload` JSON NOT NULL,
     `status` ENUM('pending', 'processing', 'processed', 'failed') NOT NULL DEFAULT 'pending',
+    `notes` TEXT NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL,
 

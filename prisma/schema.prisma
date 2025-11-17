@@ -35,6 +35,7 @@ model webhookEvent {
   topic       String    @db.VarChar(100)
   payload     Json
   status      webhookStatus @default(pending)
+  notes       String?  @db.Text
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
 }
