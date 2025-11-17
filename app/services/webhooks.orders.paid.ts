@@ -1,4 +1,4 @@
-// services/webhooks.orders.paid.ts - REFACTORED VERSION
+// services/webhooks.orders.paid.ts - SENIOR DEVELOPER REFACTORED VERSION
 import prisma from "../db.server";
 import { kitOrderQueue } from "../queues/kit-order.queue";
 import { extractShopDomain } from "./logic/extractShopDomain.logic";
@@ -6,13 +6,57 @@ import { replaceKitWithComponentsDirect } from "./logic/replaceKitWithComponents
 
 export const webhookService = {
   /**
-   * Save webhook event and queue for processing
+   * ✅ FIXED: Check for duplicate ORDER in kitOrder table
+   * This prevents duplicate KIT ORDERS from being processed
+   */
+  async checkDuplicateOrder(orderId: string, shopDomain: string): Promise<boolean> {
+    console.log('----------- Checking for Duplicate Order in kitOrder Table -----------');
+    console.log(`🔍 Checking order: ${orderId} from shop: ${shopDomain}`);
+    
+    try {
+      const existingOrder = await prisma.kitOrder.findFirst({
+        where: {
+          order_id: orderId,
+        },
+        orderBy: {
+          processed_at: 'desc'
+        }
+      });
+
+      const isDuplicate = !!existingOrder;
+      
+      if (isDuplicate) {
+        console.log(`⚠️ DUPLICATE ORDER DETECTED!`);
+        console.log(`📋 Order ${orderId} already exists in kitOrder table`);
+        console.log(`🆔 Existing kitOrder ID: ${existingOrder.id}`);
+        console.log(`📅 First processed at: ${existingOrder.processed_at}`);
+      } else {
+        console.log(`✅ No duplicate order found - safe to process`);
+      }
+
+      return isDuplicate;
+    } catch (error) {
+      console.error('❌ Error checking for duplicate order:', error);
+      return false;
+    }
+  },
+
+  /**
+   * ✅ FIXED: ALWAYS save webhook event, but check duplicate BEFORE kit processing
+   * Webhook har hal mein save hoga, duplicate check sirf kit order ke liye
    */
   async saveWebhookEvent(topic: string, payload: any) {
     console.log('-------------------- Save Webhook Event Started ------------------------');
     console.log(`🔥 Topic: ${topic}`);
-    console.log(`🏪 Shop: ${payload.shop_domain || payload.customer?.default_address?.shop}`);
-    console.log(`🆔 Order ID: ${payload.id}`);
+    
+    const shopDomain = payload.shop_domain || payload.customer?.default_address?.shop;
+    const orderId = payload.id;
+    
+    console.log(`🏪 Shop: ${shopDomain}`);
+    console.log(`🆔 Order ID: ${orderId}`);
+
+    // ✅ CRITICAL FIX: ALWAYS save webhook event first
+    console.log(`💾 ALWAYS saving webhook event regardless of duplicate check`);
     
     const webhookEvent = await prisma.webhookEvent.create({
       data: {
@@ -24,7 +68,6 @@ export const webhookService = {
 
     console.log(`💾 Saved webhook event ${webhookEvent.id}`);
     
-
     console.log('----------- Adding to Queue -----------');
     await kitOrderQueue.add("process-order", {
       webhookEventId: webhookEvent.id,
@@ -35,7 +78,6 @@ export const webhookService = {
       where: { id: webhookEvent.id },
       data: { status: "processing" },
     });
-    console.log(`payload: ${JSON.stringify(payload)}`);
 
     console.log(`🔄 Updated webhook event status to processing`);
     console.log('--------------------- Save Webhook Event Ended -------------------------');
@@ -43,53 +85,8 @@ export const webhookService = {
     return webhookEvent;
   },
 
-
   /**
-   * Check for duplicate webhook by order ID and shop
-   */
-/**
- * Check for duplicate webhook by order ID and shop
- */
-async checkDuplicateWebhook(orderId: string, shopDomain: string, topic: string): Promise<boolean> {
-  console.log('----------- Checking for Duplicate Webhook -----------');
-  
-  try {
-    // Look for recent webhooks with same order ID, shop, and topic
-    const recentWebhook = await prisma.webhookEvent.findFirst({
-      where: {
-        topic,
-        // FIX: Use proper JSON path query
-        payload: {
-          path:'$.id' , // This should be correct for your Prisma version
-          equals: orderId
-        },
-        created_at: {
-          gte: new Date(Date.now() - 5 * 60 * 1000) // Last 5 minutes
-        }
-      },
-      orderBy: {
-        created_at: 'desc'
-      }
-    });
-
-    const isDuplicate = !!recentWebhook;
-    
-    if (isDuplicate) {
-      console.log(`⚠️ Duplicate webhook detected for order ${orderId} from ${shopDomain}`);
-      console.log(`📋 Previous webhook ID: ${recentWebhook.id}`);
-    } else {
-      console.log(`✅ No duplicate webhook found for order ${orderId}`);
-    }
-
-    return isDuplicate;
-  } catch (error) {
-    console.error('❌ Error checking for duplicate webhook:', error);
-    return false; // Don't block processing if duplicate check fails
-  }
-},
-
-  /**
-   * Process webhook event from queue
+   * Process webhook event from queue - DUPLICATE CHECK MOVED HERE
    */
   async processWebhookEvent(webhookEventId: number) {
     console.log('-------------------- Process Webhook Event Started ------------------------');
@@ -116,13 +113,33 @@ async checkDuplicateWebhook(orderId: string, shopDomain: string, topic: string):
     console.log(`📦 Processing order ${orderId} from shop ${actualShop}`);
     console.log(`👤 Customer: ${payload.customer?.email || 'Unknown'}`);
 
+    // ✅ CRITICAL FIX: DUPLICATE CHECK MOVED HERE - Before kit processing
+    console.log('----------- Duplicate Check Before Kit Processing -----------');
+    const isDuplicateOrder = await this.checkDuplicateOrder(orderId, actualShop);
+    
+    if (isDuplicateOrder) {
+      console.log(`🚫 DUPLICATE ORDER: Order ${orderId} already processed in kitOrder table`);
+      console.log(`⏭️  Skipping kit processing to avoid duplicate`);
+      
+      await prisma.webhookEvent.update({
+        where: { id: webhookEventId },
+        data: { 
+          status: "processed", // Mark as processed since we handled it
+          // Optional: Add note about duplicate
+        },
+      });
+      
+      console.log('--------------------- Process Webhook Event Ended (DUPLICATE SKIPPED) -------------------------');
+      return;
+    }
+
     console.log('----------- Checking for Kit Items -----------');
     const kitLineItems = payload.line_items?.filter((item: any) => 
       item.title?.toLowerCase().includes("kit")
     ) || [];
 
     console.log(`📊 Total line items: ${payload.line_items?.length || 0}`);
-    console.log(`🔍 Found ${kitLineItems.length} Kit item(s)`);
+    console.log(`🔎 Found ${kitLineItems.length} Kit item(s)`);
 
     if (kitLineItems.length === 0) {
       console.log(`⚠️ No Kit items found in order ${orderId}`);

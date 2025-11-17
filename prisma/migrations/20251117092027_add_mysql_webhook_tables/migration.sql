@@ -41,6 +41,10 @@ CREATE TABLE `kitOrder` (
     `ordered_at` DATETIME(3) NOT NULL,
     `processed_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `notes` TEXT NULL,
+    `kit_name` VARCHAR(255) NULL,
+    `base_product` VARCHAR(255) NULL,
+    `total_quantity` INTEGER NULL,
+    `components_data` JSON NULL,
 
     INDEX `kitOrder_order_id_idx`(`order_id`),
     INDEX `kitOrder_added_variant_id_idx`(`added_variant_id`),
